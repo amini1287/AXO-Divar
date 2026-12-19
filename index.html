@@ -76,6 +76,43 @@ function resume(){
 }
 resume();addEventListener('pageshow',resume)
 </script>
+<script>
+/* Axo diamond entry (2026-12-19): bot links land here with
+   ?diamond=<signed one-time token>&api=<current Axo tunnel>.
+   The money game itself stays server-authoritative on Axo; this
+   page only embeds it.  No diamond param = free menu, unchanged. */
+(function(){
+  var q=new URLSearchParams(location.search);
+  var token=(q.get('diamond')||'').trim();
+  if(!token)return;
+  var api=(q.get('api')||'').trim();
+  var okToken=/^\d+\.[01]\.\d+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token);
+  var okApi=/^https:\/\/[a-z0-9-]+\.(app\.lhr\.life|free\.pinggy\.net)$/.test(api);
+  document.title='دیوار الماسی | آکسو';
+  if(!okToken||!okApi){
+    document.body.innerHTML='<main style="max-width:440px;margin:auto;padding:32px 20px;text-align:center;color:#eaf4ff;font-family:sans-serif">'
+      +'<h1>💎 دیوار الماسی</h1><p>لینک بازی نامعتبر است؛ از دکمه‌ی بازی در گروه لینک تازه بگیرید.</p>'
+      +'<p><a href="./" style="color:#7edfff">رفتن به منوی بازی آزاد</a></p></main>';
+    return;
+  }
+  var src=api+'/play.html?diamond='+encodeURIComponent(token);
+  document.body.style.cssText='margin:0;padding:0;background:#040d21';
+  document.body.innerHTML=''
+    +'<div id="axoDiamondWait" style="position:fixed;inset:0;display:grid;place-items:center;color:#eaf4ff;font-family:sans-serif;text-align:center;padding:20px">'
+    +'<div><div style="font-size:40px">💎</div><p>در حال ورود به بازی دیوار الماسی…</p>'
+    +'<p id="axoDiamondFallback" hidden>اگه بازی باز نشد، <a style="color:#7edfff" href="'+src+'">اینجا بزنید</a> یا از دکمه‌ی گروه لینک تازه بگیرید.</p></div></div>'
+    +'<iframe id="axoDiamondFrame" title="دیوار الماسی" src="'+src+'" '
+    +'style="position:fixed;inset:0;width:100%;height:100dvh;border:0;background:#040d21" '
+    +'allow="autoplay"></iframe>';
+  var frame=document.getElementById('axoDiamondFrame');
+  frame.addEventListener('load',function(){
+    var w=document.getElementById('axoDiamondWait'); if(w)w.remove();
+  });
+  setTimeout(function(){
+    var f=document.getElementById('axoDiamondFallback'); if(f)f.hidden=false;
+  },12000);
+})();
+</script>
 <script src="vendor/mqtt.min.js"></script>
 <script src="axo-common.js"></script>
 <script src="axo-menu.js"></script>
