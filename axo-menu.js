@@ -276,9 +276,9 @@
     } else fallback();
   }
 
-  function startCreate() {
+  function startCreate(forcedCode) {
     if (st.navigating) return;
-    if (!st.profile) { openOnboarding(function () { startCreate(); }); return; }
+    if (!st.profile) { openOnboarding(function () { startCreate(forcedCode); }); return; }
     var bus = A.createBus();
     var cancelled = false, joined = false, hb = null, code = null, topics = null;
     function cleanup(clear) {
@@ -306,7 +306,7 @@
         var online = await bus.waitOnline(9000);
         if (cancelled) return;
         if (!online) { A.toast('اتصال اینترنت برقرار نشد؛ اتصالت رو بررسی کن و دوباره امتحان کن.'); closeSheet(); return; }
-        code = A.genCode();
+        code = A.normalizeCode(forcedCode) || A.genCode();
         topics = A.topics(code);
         var hostPub = A.publicProfile(st.profile);
         hostPub.clientId = st.profile.clientId;
@@ -428,10 +428,11 @@
       waitEl.className = 'axo-wait';
       waitTxt.textContent = 'در حال پیدا کردن اتاق ' + code + '…';
       var bus = A.createBus();
-      var done = false, hostMeta = null, timeoutId = null;
+      var done = false, hostMeta = null, timeoutId = null, joinRetry = null;
       st.joinBus = bus;
       function finishCleanup() {
         clearTimeout(timeoutId);
+        if (joinRetry) { clearInterval(joinRetry); joinRetry = null; }
         try { bus.close(); } catch (e) {}
         if (st.joinBus === bus) st.joinBus = null;
         if (st.joinCancel === cancel) st.joinCancel = null;
@@ -460,6 +461,7 @@
         if (done) return;
         done = true;
         clearTimeout(timeoutId);
+        if (joinRetry) { clearInterval(joinRetry); joinRetry = null; }
         var hostPub = msg.host || (hostMeta && hostMeta.host);
         if (!hostPub) hostPub = { name: 'میزبان', av: 101, pic: '', clientId: '' };
         var guestPub = msg.guest || A.publicProfile(st.profile);
@@ -500,11 +502,21 @@
           if (hostMeta.status === 'playing' && !(hostMeta.guest && hostMeta.guest.clientId === st.profile.clientId)) { fail('full'); return; }
         }
         waitTxt.textContent = 'در حال ورود به اتاق ' + code + '…';
-        bus.pub(topics.join, { t: 'join', v: 1, code: code, pid: st.profile.clientId, profile: A.publicProfile(st.profile) });
+        var sendJoin = function () {
+          if (!done) bus.pub(topics.join, { t: 'join', v: 1, code: code, pid: st.profile.clientId, profile: A.publicProfile(st.profile) });
+        };
+        sendJoin();
+        joinRetry = setInterval(sendJoin, 2000);
+        var clearJoinRetry = function () { clearInterval(joinRetry); };
+        if (st.joinCancel === cancel) {
+          var prevCancel = cancel;
+          st.joinCancel = function () { clearJoinRetry(); prevCancel(); };
+        }
         timeoutId = setTimeout(function () {
+          clearJoinRetry();
           if (done) return;
           fail(hostMeta ? 'no_answer' : 'not_found');
-        }, 6500);
+        }, 20000);
       })();
     }
 
@@ -536,7 +548,28 @@
     else if (badRoom) openJoinSheet({ error: 'لینک دعوت معتبر نیست؛ کد اتاق رو دستی وارد کن.' });
   }
 
-  if (!st.profile) {
+  // «دیوار الماسی»: claim the signed seat, then enter Amin's own
+  // flow — creator sees his lobby with the room code, joiner
+  // auto-joins that code.  No extra screens.
+  function startDiamondFlow(session) {
+    if (!st.profile) {
+      var seeded = A.saveProfile({
+        name: A.normalizeName(session.name) || 'بازیکن', av: 101, pic: ''
+      });
+      st.profile = seeded;
+      refreshChip();
+    }
+    if (session.seat === 0) startCreate(session.code);
+    else openJoinSheet({ code: session.code, auto: true });
+  }
+
+  if (A.diamondPending && A.diamondPending()) {
+    A.diamondClaim().then(startDiamondFlow, function () {
+      A.toast('لینک بازی الماسی نامعتبر یا منقضی شده؛ از دکمهٔ گروه لینک تازه بگیر.');
+      if (!st.profile) openOnboarding(function () { refreshChip(); startInviteFlow(); });
+      else startInviteFlow();
+    });
+  } else if (!st.profile) {
     openOnboarding(function () { refreshChip(); startInviteFlow(); });
   } else {
     startInviteFlow();

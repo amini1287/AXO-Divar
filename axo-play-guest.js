@@ -280,6 +280,8 @@
     }
 
     async function goHome() {
+      if (A.diamondActive && A.diamondActive(code) &&
+          !(latest && latest.status === 'over')) A.diamondLeave();
       try {
         if (!roomClosed) await request({ t: latest && latest.status === 'over' ? 'bye' : 'leave' }, 1400);
       } catch (e) {}
@@ -289,6 +291,7 @@
     }
 
     function rematchClick() {
+      if (A.diamondActive && A.diamondActive(code)) return;
       if (stopped || roomClosed || peerGone || rematchStarting || guestRematch) return;
       guestRematch = true;
       rematchStarting = !!hostRematch;
@@ -314,6 +317,9 @@
       bus: bus,
       queueJoin: async function () { return { state: 'matched', match: 'axo_' + code }; },
       match: async function (id, since, chatSince) {
+        if (A.diamondActive && A.diamondActive(code) && latest && latest.game) {
+          A.diamondScanEvents(latest.game.events);
+        }
         if (!latest) {
           if (roomClosed) throw err('room_closed');
           await waitUntil(function () { return latest; }, 5000, 'host_offline');
@@ -325,11 +331,17 @@
       },
       move: async function (id, r, c, since) {
         var ack = await request({ t: 'move', r: r, c: c }, 6000);
+        if (A.diamondActive && A.diamondActive(code)) {
+          A.diamondReport({ type: 'move', r: r, c: c });
+        }
         var s = await waitRev(ack.rev, 4500);
         return clone(s);
       },
       wall: async function (id, axis, r, c, since) {
         var ack = await request({ t: 'wall', axis: axis, row: r, col: c }, 6000);
+        if (A.diamondActive && A.diamondActive(code)) {
+          A.diamondReport({ type: 'wall', axis: axis, row: r, col: c });
+        }
         var s = await waitRev(ack.rev, 4500);
         return clone(s);
       },
@@ -339,6 +351,8 @@
         return { ok: true, id: ack.chatId };
       },
       leave: async function () {
+        if (A.diamondActive && A.diamondActive(code) &&
+            !(latest && latest.status === 'over')) A.diamondLeave();
         try {
           var m = latest;
           await request({ t: m && m.status === 'over' ? 'bye' : 'leave' }, 3000);

@@ -829,6 +829,198 @@
     };
   }
 
+  /* ---------- «دیوار الماسی» hooks (invisible) ----------
+     Amin's game above is untouched visually: with a signed diamond
+     link (?diamond=&api=) the page claims its seat, then plays the
+     exact same menu/room/game.  Behind the scenes each own move is
+     reported to the Axo validator so the prize cannot be forged.
+     Without the link, free play behaves exactly as before. */
+  var SS_DIAMOND_PENDING = 'axo:diamond:pending';
+  var SS_DIAMOND_SESSION = 'axo:diamond:session';
+  var SS_DIAMOND_QUEUE = 'axo:diamond:queue';
+  var SS_DIAMOND_SEEN = 'axo:diamond:seen';
+  var DIAMOND_API_RE = /^https:\/\/[a-z0-9-]+\.(?:app\.lhr\.life|free\.pinggy\.net)$/;
+  var DIAMOND_TOKEN_RE = /^\d+\.[01]\.\d+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
+
+  function diamondRead(key) {
+    try {
+      var raw = sessionStorage.getItem(key);
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) { return null; }
+  }
+  function diamondWrite(key, value) {
+    try {
+      if (value == null) sessionStorage.removeItem(key);
+      else sessionStorage.setItem(key, JSON.stringify(value));
+    } catch (e) {}
+  }
+
+  // Capture the signed link params, then strip them from the URL.
+  try {
+    var dq = new URL(location.href).searchParams;
+    var dToken = dq.get('diamond'), dApi = dq.get('api');
+    if (dToken || dApi) {
+      if (dToken && dApi && DIAMOND_TOKEN_RE.test(dToken) &&
+          DIAMOND_API_RE.test(dApi)) {
+        diamondWrite(SS_DIAMOND_PENDING, { token: dToken, api: dApi });
+        diamondWrite(SS_DIAMOND_SESSION, null);
+        diamondWrite(SS_DIAMOND_QUEUE, null);
+        diamondWrite(SS_DIAMOND_SEEN, null);
+      }
+      var clean = new URL(location.href);
+      clean.searchParams.delete('diamond');
+      clean.searchParams.delete('api');
+      history.replaceState(null, '', clean.href);
+    }
+  } catch (e) {}
+
+  function diamondPending() { return diamondRead(SS_DIAMOND_PENDING); }
+  function diamondSession() { return diamondRead(SS_DIAMOND_SESSION); }
+  function diamondActive(code) {
+    var s = diamondSession();
+    return !!(s && s.code && s.token && (!code || s.code === code));
+  }
+
+  function diamondPost(session, path, payload) {
+    return fetch(session.api + path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      keepalive: true
+    }).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (data) {
+        if (!res.ok) throw err((data && data.error) || 'diamond_http_' + res.status);
+        return data;
+      });
+    });
+  }
+
+  function diamondClaim() {
+    var pending = diamondPending();
+    if (!pending) return Promise.resolve(diamondSession());
+    return diamondPost(pending, '/api/diamond/claim', { token: pending.token })
+      .then(function (data) {
+        var session = {
+          api: pending.api, code: data.code, seat: data.seat,
+          token: data.token, name: data.name,
+          opponentName: data.opponent_name, gameId: data.game_id
+        };
+        diamondWrite(SS_DIAMOND_SESSION, session);
+        diamondWrite(SS_DIAMOND_PENDING, null);
+        diamondStartHeartbeat();
+        return session;
+      });
+  }
+
+  var diamondHeartbeatTimer = null;
+  function diamondStartHeartbeat() {
+    if (diamondHeartbeatTimer || !diamondSession()) return;
+    var beat = function () {
+      var s = diamondSession();
+      if (!s) return;
+      diamondPost(s, '/api/diamond/heartbeat',
+        { code: s.code, token: s.token }).then(function (data) {
+          var queue = diamondRead(SS_DIAMOND_QUEUE) || [];
+          if (data && data.status === 'finished' && !queue.length) {
+            clearInterval(diamondHeartbeatTimer);
+            diamondHeartbeatTimer = null;
+            diamondWrite(SS_DIAMOND_SESSION, null);
+          }
+        }).catch(function () {});
+    };
+    beat();
+    diamondHeartbeatTimer = setInterval(beat, 5000);
+  }
+
+  // Sequential, persisted report queue: a reload or a dropped
+  // tunnel response must not lose a move (server dedupes by id).
+  var diamondSending = false;
+  function diamondFlushQueue() {
+    if (diamondSending) return;
+    var s = diamondSession();
+    var queue = diamondRead(SS_DIAMOND_QUEUE) || [];
+    if (!s || !queue.length) return;
+    diamondSending = true;
+    var item = queue[0];
+    diamondPost(s, '/api/diamond/action',
+      Object.assign({ code: s.code, token: s.token }, item))
+      .then(function () {
+        var q = (diamondRead(SS_DIAMOND_QUEUE) || [])
+          .filter(function (x) { return x.action_id !== item.action_id; });
+        diamondWrite(SS_DIAMOND_QUEUE, q.length ? q : null);
+        diamondSending = false;
+        diamondFlushQueue();
+      })
+      .catch(function (e) {
+        diamondSending = false;
+        var msg = String((e && e.code) || '');
+        if (/^diamond_http_(400|403|404|409|422)$/.test(msg) ||
+            /مجاز نیست|تمام شده|نوبت شما نیست|گذشته است/.test(msg)) {
+          // Definitive rejection: drop it so later moves can flow,
+          // and tell the player plainly (money is at stake).
+          var q = (diamondRead(SS_DIAMOND_QUEUE) || [])
+            .filter(function (x) { return x.action_id !== item.action_id; });
+          diamondWrite(SS_DIAMOND_QUEUE, q.length ? q : null);
+          toast('ثبت حرکت بازی الماسی ناموفق بود؛ از دکمهٔ گروه لینک تازه بگیر.');
+          diamondFlushQueue();
+          return;
+        }
+        setTimeout(diamondFlushQueue, 3000); // transient: retry
+      });
+  }
+
+  function diamondReport(action) {
+    if (!diamondSession()) return;
+    var queue = diamondRead(SS_DIAMOND_QUEUE) || [];
+    action.action_id = action.action_id || ('a' + uid(14));
+    if (!queue.some(function (x) { return x.action_id === action.action_id; })) {
+      queue.push(action);
+      diamondWrite(SS_DIAMOND_QUEUE, queue);
+    }
+    diamondFlushQueue();
+  }
+
+  // The timeout auto-step Amin's engine makes is observed in the
+  // event log by both clients; report it (server checks the
+  // deadline passed and the step is legal).  Deduped by event seq.
+  function diamondScanEvents(events) {
+    if (!diamondSession() || !Array.isArray(events)) return;
+    var seen = diamondRead(SS_DIAMOND_SEEN) || {};
+    var changed = false;
+    for (var i = 0; i < events.length; i++) {
+      var ev = events[i];
+      if (!ev || ev.t !== 'timeout' || seen[ev.seq]) continue;
+      var next = events[i + 1];
+      if (!next) continue;
+      seen[ev.seq] = 1;
+      changed = true;
+      if (next.t === 'move' && next.c === ev.c && Array.isArray(next.to)) {
+        diamondReport({
+          type: 'move', r: next.to[0], c: next.to[1], timeout: true,
+          action_id: 'timeout-' + ev.seq
+        });
+      } else if (next.t === 'turn') {
+        diamondReport({
+          type: 'pass', timeout: true,
+          action_id: 'timeout-' + ev.seq
+        });
+      }
+    }
+    if (changed) diamondWrite(SS_DIAMOND_SEEN, seen);
+  }
+
+  function diamondLeave() {
+    var s = diamondSession();
+    if (!s) return Promise.resolve();
+    return diamondPost(s, '/api/diamond/leave',
+      { code: s.code, token: s.token }).catch(function () {});
+  }
+
+  if (diamondSession()) {
+    diamondStartHeartbeat();
+    diamondFlushQueue();
+  }
+
   window.AXO = {
     BROKERS: BROKERS,
     AVATARS: AVATARS,
@@ -864,6 +1056,13 @@
     compressImage: compressImage,
     testBeep: testBeep,
     toast: toast,
-    createBus: createBus
+    createBus: createBus,
+    diamondPending: diamondPending,
+    diamondSession: diamondSession,
+    diamondActive: diamondActive,
+    diamondClaim: diamondClaim,
+    diamondReport: diamondReport,
+    diamondScanEvents: diamondScanEvents,
+    diamondLeave: diamondLeave
   };
 })();

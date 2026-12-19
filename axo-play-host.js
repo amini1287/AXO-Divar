@@ -262,6 +262,7 @@
     async function goHome() {
       var m = readMatch();
       if (m && m.status === 'playing' && m.state && !m.state.over) {
+        if (A.diamondActive && A.diamondActive(code)) A.diamondLeave();
         forceEnd('2', '0', 'left');
         recordIfOver({ id: m.id, status: 'over', game: m.state, result: { won: false } });
         pubMeta('over', { reason: 'host_left' });
@@ -298,6 +299,7 @@
     }
 
     function rematchClick() {
+      if (A.diamondActive && A.diamondActive(code)) return;
       if (rematchStarting || roomClosed) return;
       if (guestGone || guestLeftAfterOver) return;
       if (hostRematch) return;
@@ -513,6 +515,9 @@
         if (!m) throw err('not_found');
         if (id && m.id !== id) throw err('not_found');
         var snap = await engine.match(m.id, since == null ? 0 : since, chatSince == null ? null : chatSince, '0');
+        if (A.diamondActive && A.diamondActive(code) && snap.game) {
+          A.diamondScanEvents(snap.game.events);
+        }
         recordIfOver(snap);
         publishState(false);
         return snap;
@@ -520,6 +525,9 @@
       move: async function (id, r, c, since) {
         try {
           var snap = await engine.move(id, r, c, since == null ? 0 : since, '0');
+          if (A.diamondActive && A.diamondActive(code)) {
+            A.diamondReport({ type: 'move', r: r, c: c });
+          }
           publishState(false);
           return snap;
         } catch (e) { publishState(false); throw e; }
@@ -527,6 +535,9 @@
       wall: async function (id, axis, r, c, since) {
         try {
           var snap = await engine.wall(id, axis, r, c, since == null ? 0 : since, '0');
+          if (A.diamondActive && A.diamondActive(code)) {
+            A.diamondReport({ type: 'wall', axis: axis, row: r, col: c });
+          }
           publishState(false);
           return snap;
         } catch (e) { publishState(false); throw e; }
@@ -545,6 +556,7 @@
       leave: async function () {
         var m = readMatch();
         if (m && m.status === 'playing' && m.state && !m.state.over) {
+          if (A.diamondActive && A.diamondActive(code)) A.diamondLeave();
           forceEnd('2', '0', 'left');
           recordIfOver({ id: m.id, status: 'over', game: m.state, result: { won: false } });
           pubMeta('over', { reason: 'host_left' });

@@ -57,6 +57,15 @@
     if (!btn || !adapter || typeof adapter.resultState !== 'function') return;
     var st = adapter.resultState();
     var note = document.getElementById('axoResNote');
+    if (A.diamondActive && A.diamondActive(env.code)) {
+      btn.textContent = 'بازی الماسی تمام شد';
+      btn.disabled = true;
+      if (note) {
+        note.textContent = 'نتیجه و جایزه از بات ثبت می‌شه.';
+        note.hidden = false;
+      }
+      return;
+    }
     var label = 'بازی مجدد', disabled = false, rec = false, text = '';
     if (st.role === 'host') {
       if (st.starting) { label = 'شروع دوباره…'; disabled = true; text = 'در حال چیدن میز تازه…'; }
