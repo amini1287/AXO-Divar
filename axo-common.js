@@ -863,9 +863,19 @@
       if (dToken && dApi && DIAMOND_TOKEN_RE.test(dToken) &&
           DIAMOND_API_RE.test(dApi)) {
         diamondWrite(SS_DIAMOND_PENDING, { token: dToken, api: dApi });
-        diamondWrite(SS_DIAMOND_SESSION, null);
-        diamondWrite(SS_DIAMOND_QUEUE, null);
-        diamondWrite(SS_DIAMOND_SEEN, null);
+        // Fresh link for the SAME game (e.g. tunnel/VM restarted
+        // mid-game): keep the queued move reports + seen timeouts
+        // so they flush to the new endpoint after re-claiming;
+        // clearing them desynced the shadow validator (game #6).
+        var prevSession = diamondRead(SS_DIAMOND_SESSION);
+        var sameGame = prevSession &&
+          String(prevSession.gameId) === dToken.split('.')[0] &&
+          String(prevSession.seat) === dToken.split('.')[1];
+        if (!sameGame) {
+          diamondWrite(SS_DIAMOND_SESSION, null);
+          diamondWrite(SS_DIAMOND_QUEUE, null);
+          diamondWrite(SS_DIAMOND_SEEN, null);
+        }
       }
       var clean = new URL(location.href);
       clean.searchParams.delete('diamond');
@@ -908,6 +918,7 @@
         diamondWrite(SS_DIAMOND_SESSION, session);
         diamondWrite(SS_DIAMOND_PENDING, null);
         diamondStartHeartbeat();
+        diamondFlushQueue();
         return session;
       });
   }
