@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#050d21">
+<meta name="robots" content="noindex,nofollow">
+<link rel="icon" type="image/webp" href="img/pb.webp">
+<link rel="stylesheet" href="table.css">
+<link rel="stylesheet" href="axo.css">
+<title>بازی دیوار | ارگ شب · آس و تاس</title>
+</head>
+<body class="divar">
+<div id="arena"><main id="stage" aria-label="بازی دیوار">
+<div class="art"></div>
+<button type="button" class="ctrl" id="snd" aria-label="صدا"></button>
+<button type="button" class="ctrl" id="exit" aria-label="خروج از بازی"><svg aria-hidden="true" class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6.5-7 7 7-7 7" stroke-width="2.5"/></svg></button>
+<h1>دیوار</h1><svg width="168" height="70" viewBox="0 0 168 70" style="position:absolute;top:8px;left:126px;pointer-events:none"><defs><radialGradient id="shimmer"><stop stop-color="#fffbbc"/><stop offset="1" stop-color="#ffd561" stop-opacity="0"/></radialGradient></defs><g transform="translate(34 15)"><circle r="12" fill="url(#shimmer)" opacity=".5"/><path fill="#ffffeb" d="M0 -9Q.8 -.8 8 0Q.8 .8 0 9Q-.8 .8 -8 0Q-.8 -.8 0 -9"/></g><path fill="#ffdc80" d="M149 38Q149.5 43 154 43.5Q149.5 44 149 49Q148.5 44 144 43.5Q148.5 43 149 38"/></svg>
+<div class="mode"><b></b><span id="variant">کلاسیک</span><i></i><span id="mode"></span><b></b></div>
+<section id="players" class="match" aria-label="بازیکنان">
+  <div id="others"></div>
+  <div class="clock" role="timer">
+    <svg aria-hidden="true" viewBox="0 0 60 60" width="60" height="60" fill="none" stroke-width="3.4">
+      <circle cx="30" cy="30" r="27.4" stroke="#404f69"/>
+      <circle id="arc" cx="30" cy="30" r="27.4" stroke="#ffcd56" stroke-linecap="round" transform="rotate(-90 30 30)"/>
+    </svg>
+    <strong id="secs">…</strong><span id="unit">ثانیه</span>
+  </div>
+  <div id="mine"></div>
+</section>
+<div class="turn"><i class="flourish"></i><span id="status" role="status">در حال چیدن میز…</span><i class="flourish"></i></div>
+<div id="board" role="group" aria-label="صفحهٔ دیوار">
+  <div id="pieces">
+    <div id="moves"></div>
+    <div id="ghost" aria-hidden="true"><i class="sprite vb"></i><i class="sprite hb"></i></div>
+  </div>
+</div>
+<div class="tip"><svg aria-hidden="true" class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8.6 13V6a1.6 1.6 0 1 1 3.2 0v5.1m0-.8c0-2.2 3-2 3-.1v1m0-.3c0-1.9 3-1.8 3 .3v1.1c0-2 3-1.8 3 .5v3.5c0 3-1.9 5.4-5.4 5.4h-2.8c-2.4 0-3.7-.8-5.5-3.1l-3.6-4.2c-1.2-1.6.5-3.3 2.1-2.3l3 2.5zM4.8 7a5.5 5.5 0 0 1 11-.7"/></svg><span id="hint" role="status">خونهٔ روشن رو لمس کن یا دیوار رو بکش</span></div>
+<div class="tray" id="tray">
+  <button class="slot" data-axis="v" aria-pressed="false" disabled><span class="mat" aria-hidden="true"></span>دیوار عمودی</button>
+  <button class="slot" data-axis="h" aria-pressed="false" disabled><span class="mat" aria-hidden="true"></span>دیوار افقی</button>
+</div>
+<footer id="chatbar">
+  <button class="item" id="chatBtn" aria-expanded="false" disabled><svg aria-hidden="true" class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7.3 3.5h9.4a5 5 0 0 1 5 5v4.8a5 5 0 0 1-5 5h-5.2l-5.7 3.2.4-3.3a5 5 0 0 1-3.9-4.8V8.5a5 5 0 0 1 5-5Z"/><path stroke-width="2.7" d="M7.7 11h.1m4.1 0h.1m4.1 0h.1"/></svg>گفتگو<span id="chatBadge" hidden></span></button><i></i>
+  <button class="item gold" id="quickBtn" disabled aria-expanded="false"><svg aria-hidden="true" class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14.2 2 4 13.2h6.7L9.4 22 20 10.1h-7.1z"/></svg>پیام سریع</button><i></i>
+  <button class="item" id="look"><svg aria-hidden="true" class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>طرح میز</button><i></i>
+  <button class="item" id="help" disabled><svg aria-hidden="true" class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="M9.2 9a2.9 2.9 0 1 1 4.6 2.4c-1.5 1-1.8 1.4-1.8 2.5m0 3h.01"/></svg>راهنما</button>
+</footer>
+</main></div>
+<script src="vendor/mqtt.min.js"></script>
+<script src="axo-common.js"></script>
+<script src="axo-play-host.js"></script>
+<script src="axo-play-guest.js"></script>
+<script src="axo-online.js"></script>
+<script src="play.js"></script>
+</body>
+</html>
